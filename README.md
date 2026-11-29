@@ -67,10 +67,10 @@ defmodule MyApp do
 end
 ```
 
-Make sure to add the `:environment` variable to your `config.exs` file:
+In `config/config.exs`, set the required `:environment` key for the application named by `app_name`.
 
 ```elixir
-use Config
+import Config
 
 config :my_app,
   environment: config_env() # Uses the environment defined by mix, i.e., :dev, :test, :prod

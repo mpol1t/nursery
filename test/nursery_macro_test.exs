@@ -1,6 +1,18 @@
 defmodule NurseryMacroTest do
   use ExUnit.Case, async: false
 
+  defmodule ReadmeApp do
+    use Nursery,
+      app_name: :my_app,
+      supervisor_name: __MODULE__.Sup,
+      strategy: :one_for_one,
+      children: [
+        [spec: Supervisor.child_spec({Agent, fn -> 0 end}, id: :always), envs: :all],
+        [spec: Supervisor.child_spec({Agent, fn -> 0 end}, id: :test_only), envs: [:test]],
+        [spec: Supervisor.child_spec({Agent, fn -> 0 end}, id: :prod_only), envs: [:prod]]
+      ]
+  end
+
   setup do
     Application.delete_env(:agent_app, :environment)
     Application.delete_env(:shared_config_app, :environment)
@@ -12,6 +24,44 @@ defmodule NurseryMacroTest do
       id:    {:app_under_test, mod},
       start: {mod, :start, [:normal, []]}
     })
+  end
+
+  test "the README configuration follows Mix and starts the expected children in :test" do
+    readme = File.read!(Path.expand("../README.md", __DIR__))
+
+    example =
+      ~r/^```elixir\n(.*?)^```$/ms
+      |> Regex.scan(readme, capture: :all_but_first)
+      |> Enum.find_value(fn [block] ->
+        if String.contains?(block, "config :my_app"), do: block
+      end)
+
+    assert example, "expected a README configuration example for :my_app"
+    config = Config.Reader.eval!("config/config.exs", example, env: :test)
+    assert config == [my_app: [environment: :test]]
+
+    prod_config = Config.Reader.eval!("config/config.exs", example, env: :prod)
+    assert prod_config == [my_app: [environment: :prod]]
+
+    previous_environment = Application.fetch_env(:my_app, :environment)
+
+    on_exit(fn ->
+      case previous_environment do
+        {:ok, value} -> Application.put_env(:my_app, :environment, value)
+        :error -> Application.delete_env(:my_app, :environment)
+      end
+    end)
+
+    Application.put_all_env(config)
+    supervisor = start_app!(ReadmeApp)
+
+    child_ids =
+      Enum.map(Supervisor.which_children(supervisor), fn {id, pid, _type, _modules} ->
+        assert is_pid(pid)
+        id
+      end)
+
+    assert Enum.sort(child_ids) == [:always, :test_only]
   end
 
   test "in :test env only :all children run (2 agents)" do
