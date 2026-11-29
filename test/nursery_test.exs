@@ -186,6 +186,13 @@ defmodule NurseryTest do
   end
 
   describe "Utils.build_children/3" do
+    test "gives inheriting children [] when direct callers use nil" do
+      specs = [[module: Foo, envs: :all]]
+
+      assert [{Foo, []}] = Utils.build_children(specs, :dev, nil)
+      assert [{Foo, []}] = Utils.build_children(specs, :dev, fn -> nil end)
+    end
+
     test "passes shared config to module children without dedicated config" do
       specs = [[module: Foo, envs: :all]]
 

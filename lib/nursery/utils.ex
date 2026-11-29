@@ -26,9 +26,7 @@ defmodule Nursery.Utils do
   """
   @spec filter_by_env([[module: module(), config: any(), envs: :all | [atom()]]], atom()) :: [{module(), any()}]
   def filter_by_env(specs, env) do
-    specs
-    |> filter_specs_by_env(env)
-    |> Enum.map(&materialize_spec(&1, nil))
+    materialize_specs(specs, env, nil, [])
   end
 
   @doc """
@@ -36,6 +34,7 @@ defmodule Nursery.Utils do
 
   Shared config is resolved once and then provided to child `config` and `spec`
   callbacks when they are declared as unary functions.
+  A resolved value of `nil` gives inheriting children `[]`.
 
   Child `envs` selectors follow the same rules as `filter_by_env/2`. Malformed
   selectors raise `ArgumentError` even if an earlier list member matches.
@@ -43,10 +42,25 @@ defmodule Nursery.Utils do
   @spec build_children(list(keyword()), atom(), any()) :: [Supervisor.child_spec() | {module(), any()}]
   def build_children(specs, env, shared_config) do
     shared = resolve_shared_config(shared_config)
+    materialize_specs(specs, env, shared, default_child_config(shared))
+  end
 
+  @doc false
+  @spec build_children_from_option(list(keyword()), atom(), {:ok, any()} | :error) ::
+          [Supervisor.child_spec() | {module(), any()}]
+  def build_children_from_option(specs, env, :error) do
+    build_children(specs, env, nil)
+  end
+
+  def build_children_from_option(specs, env, {:ok, shared_config}) do
+    shared = resolve_shared_config(shared_config)
+    materialize_specs(specs, env, shared, shared)
+  end
+
+  defp materialize_specs(specs, env, shared, inherited_config) do
     specs
     |> filter_specs_by_env(env)
-    |> Enum.map(&materialize_spec(&1, shared))
+    |> Enum.map(&materialize_spec(&1, shared, inherited_config))
   end
 
   defp env_filter(:all, _env), do: true
@@ -69,7 +83,7 @@ defmodule Nursery.Utils do
     |> Enum.filter(&env_filter(&1[:envs], env))
   end
 
-  defp materialize_spec(spec, shared) do
+  defp materialize_spec(spec, shared, inherited_config) do
     cond do
       Keyword.has_key?(spec, :spec) ->
         spec
@@ -80,7 +94,7 @@ defmodule Nursery.Utils do
         {Keyword.fetch!(spec, :module), resolve_child_config(Keyword.fetch!(spec, :config), shared)}
 
       true ->
-        {Keyword.fetch!(spec, :module), default_child_config(shared)}
+        {Keyword.fetch!(spec, :module), inherited_config}
     end
   end
 

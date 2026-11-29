@@ -108,8 +108,8 @@ config :my_app,
 
 - If `spec` is present, it wins. Unary `spec` callbacks receive the shared config.
 - Otherwise, if `config` is present, it wins. Unary `config` callbacks receive the shared config.
-- Otherwise, the child receives the resolved shared config.
-- If `shared_config` is not set, children without dedicated config receive `[]`.
+- Otherwise, the child inherits the resolved shared config, including an explicit `nil`, a `nil` returned by a zero-arity callback, or `false`.
+- When `use Nursery` omits `shared_config`, children without dedicated config receive `[]` and unary `config` and `spec` callbacks receive `nil`.
 
 This way, you can define child processes that are only started in specific environments, making it easier to configure different services based on the environment your application is running in.
 

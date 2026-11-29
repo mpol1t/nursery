@@ -13,6 +13,66 @@ defmodule NurseryMacroTest do
       ]
   end
 
+  defmodule ConfigChild do
+    use Agent
+
+    def start_link(config), do: Agent.start_link(fn -> config end)
+  end
+
+  defmodule DedicatedConfigChild do
+    use Agent
+
+    defdelegate start_link(config), to: ConfigChild
+  end
+
+  defmodule OmittedConfigApp do
+    use Nursery,
+      app_name: :nursery,
+      supervisor_name: __MODULE__.Sup,
+      strategy: :one_for_one,
+      children: [
+        [module: ConfigChild, envs: :all],
+        [module: DedicatedConfigChild, config: &{:config, &1}, envs: :all],
+        [spec: &Supervisor.child_spec({ConfigChild, {:spec, &1}}, id: :spec), envs: :all]
+      ]
+  end
+
+  defmodule LiteralNilConfigApp do
+    use Nursery,
+      app_name: :nursery,
+      supervisor_name: __MODULE__.Sup,
+      strategy: :one_for_one,
+      shared_config: nil,
+      children: [[module: ConfigChild, envs: :all]]
+  end
+
+  defmodule CallbackNilConfigApp do
+    use Nursery,
+      app_name: :nursery,
+      supervisor_name: __MODULE__.Sup,
+      strategy: :one_for_one,
+      shared_config: &__MODULE__.shared_config/0,
+      children: [
+        [module: ConfigChild, envs: :all],
+        [module: DedicatedConfigChild, config: :dedicated, envs: :all],
+        [spec: &Supervisor.child_spec({ConfigChild, {:spec, &1}}, id: :spec), envs: :all]
+      ]
+
+    def shared_config do
+      SharedConfigCounter.increment()
+      nil
+    end
+  end
+
+  defmodule FalseConfigApp do
+    use Nursery,
+      app_name: :nursery,
+      supervisor_name: __MODULE__.Sup,
+      strategy: :one_for_one,
+      shared_config: false,
+      children: [[module: ConfigChild, envs: :all]]
+  end
+
   defmodule FirstDefaultApp do
     use Nursery, app_name: :nursery_first_default_app, strategy: :one_for_one, children: []
   end
@@ -128,5 +188,61 @@ defmodule NurseryMacroTest do
 
     assert SharedConfigCounter.value() == 1
     assert Supervisor.count_children(SharedConfigApp.Sup).active == 3
+  end
+
+  describe "shared config received by children at startup" do
+    setup do
+      previous_environment = Application.fetch_env(:nursery, :environment)
+      Application.put_env(:nursery, :environment, :test)
+
+      on_exit(fn ->
+        case previous_environment do
+          {:ok, value} -> Application.put_env(:nursery, :environment, value)
+          :error -> Application.delete_env(:nursery, :environment)
+        end
+      end)
+
+      :ok
+    end
+
+    test "omission gives inheriting children [] and unary callbacks nil" do
+      assert child_configs(start_app!(OmittedConfigApp)) == %{
+               ConfigChild => [],
+               DedicatedConfigChild => {:config, nil},
+               :spec => {:spec, nil}
+             }
+    end
+
+    test "children inherit literal nil" do
+      assert child_configs(start_app!(LiteralNilConfigApp)) == %{ConfigChild => nil}
+    end
+
+    test "children inherit callback nil and dedicated config keeps precedence on each boot" do
+      start_supervised!(SharedConfigCounter)
+
+      expected_configs = %{
+        ConfigChild => nil,
+        DedicatedConfigChild => :dedicated,
+        :spec => {:spec, nil}
+      }
+
+      assert child_configs(start_app!(CallbackNilConfigApp)) == expected_configs
+      assert SharedConfigCounter.value() == 1
+
+      stop_supervised!({:app_under_test, CallbackNilConfigApp})
+
+      assert child_configs(start_app!(CallbackNilConfigApp)) == expected_configs
+      assert SharedConfigCounter.value() == 2
+    end
+
+    test "children inherit false" do
+      assert child_configs(start_app!(FalseConfigApp)) == %{ConfigChild => false}
+    end
+  end
+
+  defp child_configs(supervisor) do
+    Map.new(Supervisor.which_children(supervisor), fn {id, pid, _type, _modules} ->
+      {id, Agent.get(pid, & &1)}
+    end)
   end
 end
