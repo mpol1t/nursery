@@ -34,6 +34,10 @@ mix deps.get
 
 The `Nursery` module provides a macro that you can use in your application. This macro will set up the environment-aware supervisor for your child processes.
 
+By default, the supervisor is registered under the module that calls `use Nursery`.
+For example, `MyApp` registers `MyApp.Supervisor`. Set `supervisor_name` to choose a different name.
+To keep the previous `Nursery.Supervisor` registration, pass `supervisor_name: Nursery.Supervisor` to `use Nursery`.
+
 ### Example
 
 Here’s how you can use the `Nursery` macro in your `application.ex`:

@@ -13,6 +13,14 @@ defmodule NurseryMacroTest do
       ]
   end
 
+  defmodule FirstDefaultApp do
+    use Nursery, app_name: :nursery_first_default_app, strategy: :one_for_one, children: []
+  end
+
+  defmodule SecondDefaultApp do
+    use Nursery, app_name: :nursery_second_default_app, strategy: :one_for_one, children: []
+  end
+
   setup do
     Application.delete_env(:agent_app, :environment)
     Application.delete_env(:shared_config_app, :environment)
@@ -24,6 +32,29 @@ defmodule NurseryMacroTest do
       id:    {:app_under_test, mod},
       start: {mod, :start, [:normal, []]}
     })
+  end
+
+  test "two applications register live supervisors under their own default names" do
+    for app <- [:nursery_first_default_app, :nursery_second_default_app] do
+      previous_environment = Application.fetch_env(app, :environment)
+
+      on_exit(fn ->
+        case previous_environment do
+          {:ok, value} -> Application.put_env(app, :environment, value)
+          :error -> Application.delete_env(app, :environment)
+        end
+      end)
+
+      Application.put_env(app, :environment, :test)
+    end
+
+    first = start_app!(FirstDefaultApp)
+    second = start_app!(SecondDefaultApp)
+
+    assert Process.whereis(FirstDefaultApp.Supervisor) == first
+    assert Process.whereis(SecondDefaultApp.Supervisor) == second
+    assert Process.alive?(first)
+    assert Process.alive?(second)
   end
 
   test "the README configuration follows Mix and starts the expected children in :test" do
@@ -54,6 +85,7 @@ defmodule NurseryMacroTest do
 
     Application.put_all_env(config)
     supervisor = start_app!(ReadmeApp)
+    assert Process.whereis(ReadmeApp.Sup) == supervisor
 
     child_ids =
       Enum.map(Supervisor.which_children(supervisor), fn {id, pid, _type, _modules} ->

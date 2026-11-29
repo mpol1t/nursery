@@ -45,7 +45,7 @@ defmodule Nursery do
     - `:app_name` (atom) - The name of the application, used to fetch configuration.
     - `:children` ([keyword()]) - A list of child process specifications.
     - `:strategy` (atom) - The supervision strategy (e.g., `:one_for_one`, `:rest_for_one`).
-    - `:supervisor_name` (atom) - The name of the supervisor module (optional, defaults to `__MODULE__.Supervisor`).
+    - `:supervisor_name` (atom) - The supervisor's registered name (optional, defaults to `__MODULE__.Supervisor` in the module that calls `use Nursery`).
     - `:shared_config` (term | (() -> term)) - Optional config resolved once and available to child config/spec callbacks.
   """
   defmacro __using__(opts) do
@@ -53,7 +53,7 @@ defmodule Nursery do
     children        = opts[:children]
     strategy        = opts[:strategy]
     shared_config   = Keyword.get(opts, :shared_config)
-    supervisor_name = Keyword.get(opts, :supervisor_name, __MODULE__.Supervisor)
+    supervisor_name = Keyword.get(opts, :supervisor_name, Module.concat(__CALLER__.module, "Supervisor"))
 
     quote do
       use Application
