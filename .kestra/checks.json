@@ -1,0 +1,20 @@
+[
+  {
+    "name": "Nursery ExUnit baseline",
+    "due": "baseline",
+    "argv": [
+      "/opt/nursery-check/bin/test"
+    ],
+    "timeout_seconds": 600,
+    "memory_gib": 2
+  },
+  {
+    "name": "Nursery ExUnit ticket",
+    "due": "ticket",
+    "argv": [
+      "/opt/nursery-check/bin/test"
+    ],
+    "timeout_seconds": 600,
+    "memory_gib": 2
+  }
+]
