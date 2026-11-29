@@ -7,10 +7,9 @@ defmodule Nursery.Utils do
   @doc """
   Filters the list of child process specifications based on the provided environment.
 
-  If the `envs` field is `:all`, the child process will always be included. If `envs` is a list,
-  the child process will only be included if the current environment is in that list,
-  unless `:all` is a member. Additionally, inserts empty config list if one is missing
-  from the spec.
+  The `envs` field accepts `:all` or a proper list of atoms. A child is included if
+  the selector is `:all` or the list contains the current environment or `:all` at
+  any position. An empty list excludes the child. Missing config defaults to `[]`.
 
   ## Parameters:
     - `specs`: A list of child process specifications. Each specification is a keyword list
@@ -21,9 +20,11 @@ defmodule Nursery.Utils do
     - A filtered list of child process specifications, with the module and configuration.
 
   ## Raises:
-    - `ArgumentError`: If the `:envs` field in any spec is neither `:all` nor a valid list of environments.
+    - `ArgumentError`: If a child selector is an unsupported standalone value, an improper
+      list, or contains a non-atom member. The entire list must be valid even if an earlier
+      member matches.
   """
-  @spec filter_by_env([[module: module(), config: any(), envs: atom() | [atom(), ...]]], atom()) :: [{module(), any()}]
+  @spec filter_by_env([[module: module(), config: any(), envs: :all | [atom()]]], atom()) :: [{module(), any()}]
   def filter_by_env(specs, env) do
     specs
     |> filter_specs_by_env(env)
@@ -35,6 +36,9 @@ defmodule Nursery.Utils do
 
   Shared config is resolved once and then provided to child `config` and `spec`
   callbacks when they are declared as unary functions.
+
+  Child `envs` selectors follow the same rules as `filter_by_env/2`. Malformed
+  selectors raise `ArgumentError` even if an earlier list member matches.
   """
   @spec build_children(list(keyword()), atom(), any()) :: [Supervisor.child_spec() | {module(), any()}]
   def build_children(specs, env, shared_config) do
@@ -45,11 +49,20 @@ defmodule Nursery.Utils do
     |> Enum.map(&materialize_spec(&1, shared))
   end
 
-  defp env_filter(:all,  _env),                    do: true
-  defp env_filter(envs,   env) when is_list(envs), do: :all in envs or env in envs
-  defp env_filter(envs,  _env)                     do
-    raise ArgumentError, "Invalid value for :envs in spec #{inspect(envs)}. It must be either :all or a list of environments."
+  defp env_filter(:all, _env), do: true
+
+  defp env_filter(envs, env) do
+    unless atom_list?(envs) do
+      raise ArgumentError,
+            "Invalid value for :envs in spec #{inspect(envs)}. It must be either :all or a proper list of atoms."
+    end
+
+    :all in envs or env in envs
   end
+
+  defp atom_list?([]), do: true
+  defp atom_list?([head | tail]) when is_atom(head), do: atom_list?(tail)
+  defp atom_list?(_), do: false
 
   defp filter_specs_by_env(specs, env) do
     check_format(specs)
