@@ -24,6 +24,14 @@ defmodule Nursery do
         def shared_config, do: [token: "abc123"]
         def baz_config(shared), do: Keyword.put(shared, :mode, :test)
       end
+
+  Set the required `:environment` key in `config/config.exs` under the
+  application name passed as `app_name`.
+
+      import Config
+
+      config :my_app,
+        environment: config_env()
   """
 
   @doc """
