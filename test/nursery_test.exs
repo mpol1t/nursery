@@ -7,6 +7,35 @@ defmodule NurseryTest do
   alias Nursery.Utils
   alias Test.Support.Generators, as: Gen
 
+  describe "child environment selectors" do
+    test "preserve matching children in declaration order for arbitrary atom environments" do
+      specs = [
+        [module: Foo, envs: [:canary]],
+        [module: Bar, envs: []],
+        [module: Baz, envs: [:prod, :all, :dev]],
+        [module: Qux, envs: :all]
+      ]
+
+      expected = [{Foo, []}, {Baz, []}, {Qux, []}]
+      assert Utils.filter_by_env(specs, :canary) == expected
+      assert Utils.build_children(specs, :canary, nil) == expected
+    end
+
+    test "reject malformed selectors even when an earlier member matches" do
+      for selector <- [["prod"], [:all, "prod"], [:prod, "prod"], [:all | :prod], :prod] do
+        specs = [[module: Agent, envs: selector]]
+
+        assert_raise ArgumentError, ~r/Invalid value for :envs/, fn ->
+          Utils.filter_by_env(specs, :prod)
+        end
+
+        assert_raise ArgumentError, ~r/Invalid value for :envs/, fn ->
+          Utils.build_children(specs, :prod, nil)
+        end
+      end
+    end
+  end
+
   describe "Utils.filter_by_env/2" do
     test "includes children with :all envs" do
       specs = [

@@ -90,9 +90,10 @@ config :my_app,
   - A literal term, which is passed through unchanged.
   - A unary function, which receives the resolved shared config and returns the final child config.
   - Omitted, in which case the child receives `shared_config` when present, or `[]` otherwise.
-- **`envs`**: Specifies which environments the child process will be included in. This can be:
-  - `:all`: The child will be included in all environments (e.g., development, production, test).
-  - A list of specific environments (e.g., `[:prod, :dev]`), where the child will only be included in those specified environments.
+- **`envs`** selects the environments where a child runs.
+  - `:all` includes the child in every environment.
+  - A proper list of atoms such as `[:prod, :dev]` includes the child in the listed environments. `:all` anywhere in the list includes the child in every environment. An empty list excludes the child.
+  - Unsupported standalone values, improper lists, and lists containing non-atoms raise `ArgumentError` even if an earlier member matches.
 - **`spec`**: Optional custom child spec. This may be either a literal child spec or a unary function that receives the resolved shared config and returns the child spec.
   
 ### Example Breakdown:
