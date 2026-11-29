@@ -52,7 +52,7 @@ defmodule Nursery do
     app_name        = opts[:app_name]
     children        = opts[:children]
     strategy        = opts[:strategy]
-    shared_config   = Keyword.get(opts, :shared_config)
+    shared_config   = Keyword.fetch(opts, :shared_config)
     supervisor_name = Keyword.get(opts, :supervisor_name, Module.concat(__CALLER__.module, "Supervisor"))
 
     quote do
@@ -65,7 +65,7 @@ defmodule Nursery do
       defp children do
         env = Application.fetch_env!(unquote(app_name), :environment)
 
-        Nursery.Utils.build_children(
+        Nursery.Utils.build_children_from_option(
           unquote(children),
           env,
           unquote(shared_config)
