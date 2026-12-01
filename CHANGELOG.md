@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file.
 
 The format is inspired by Keep a Changelog, with entries derived from the git tag history and the current unreleased work in this repository.
 
+## [0.4.0] - 2026-12-01
+
+### Changed
+
+- Applications now register the default supervisor under the module that calls `use Nursery`. If you look up `Nursery.Supervisor` by name, update the lookup or pass `supervisor_name: Nursery.Supervisor` explicitly. (#33)
+- Child environment selectors must be `:all` or proper lists of atoms. Update string selectors such as `["prod"]` to `[:prod]`. Malformed selectors now raise `ArgumentError`. (#35)
+
+### Fixed
+
+- Children with no dedicated configuration now inherit an explicit `nil` shared configuration, including when a callback returns it. Omit `shared_config` to retain the default `[]` for those children. (#36)
+- The public helper types and docs now describe module declarations, custom child-spec maps and tuples, and empty environment lists. (#37)
+- The README config example now sets the application's `:environment` key. (#34)
+
 ## [0.3.0] - 2026-03-01
 
 ### Added
