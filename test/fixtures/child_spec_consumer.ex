@@ -5,6 +5,8 @@
 #     test/fixtures/child_spec_consumer.ex
 #   mix dialyzer --no-compile
 defmodule Nursery.ChildSpecConsumer do
+  @moduledoc false
+
   alias Nursery.Utils
 
   def filter do
