@@ -4,50 +4,75 @@ defmodule Nursery.Utils do
   child process specifications based on the environment.
   """
 
-  @doc """
-  Filters the list of child process specifications based on the provided environment.
+  @typedoc "A module, `{module, arg}` tuple, or child spec map accepted by `Supervisor.start_link/2`."
+  @type child_spec() :: Supervisor.module_spec() | Supervisor.child_spec()
 
-  The `envs` field accepts `:all` or a proper list of atoms. A child is included if
-  the selector is `:all` or the list contains the current environment or `:all` at
-  any position. An empty list excludes the child. Missing config defaults to `[]`.
+  @typedoc "`:all` or a list of environment atoms. An empty list selects no environments."
+  @type env_selector() :: :all | [atom()]
 
-  ## Parameters:
-    - `specs`: A list of child process specifications. Each specification is a keyword list
-      where `:envs` specifies the environments in which the child process should be included.
-    - `env`: The current environment (atom), which is used to filter the child processes.
+  @typedoc """
+  A keyword list with `:envs` and either `:module` or `:spec`.
 
-  ## Returns:
-    - A filtered list of child process specifications, with the module and configuration.
-
-  ## Raises:
-    - `ArgumentError`: If a child selector is an unsupported standalone value, an improper
-      list, or contains a non-atom member. The entire list must be valid even if an earlier
-      member matches.
+  A module declaration can include `:config` as a value or a unary callback that
+  returns the config. A custom spec declaration supplies a `t:child_spec/0` or a
+  unary callback that returns one.
+  If `:spec` is present, it takes precedence over `:module` and `:config`.
   """
-  @spec filter_by_env([[module: module(), config: any(), envs: :all | [atom()]]], atom()) :: [{module(), any()}]
+  @type child_declaration() :: [
+          envs: env_selector(),
+          module: module(),
+          config: (term() -> term()) | term(),
+          spec: child_spec() | (term() -> child_spec())
+        ]
+
+  @typedoc "A shared config value or a zero-arity callback that returns it."
+  @type shared_config() :: (() -> term()) | term()
+
+  @doc """
+  Filters child declarations by environment and returns their child specs in declaration order.
+
+  The `:envs` field accepts `:all` or a proper list of atoms. A child is included if
+  the selector is `:all` or the list contains the current environment or `:all`.
+  An empty list excludes the child.
+
+  A selected module declaration produces a `{module, config}` tuple. Omitted config
+  defaults to `[]`. A selected custom spec is returned as supplied, whether it is a
+  module, a `{module, arg}` tuple, or a child spec map. Unary `:config` and `:spec`
+  callbacks run only for selected declarations and receive `nil`.
+
+  Raises `ArgumentError` when a declaration omits required keys or a selector is an
+  unsupported standalone value, an improper list, or a list containing a non-atom.
+  The entire selector list must be valid even if an earlier member matches.
+
+  ## Example
+
+      iex> spec = %{id: :worker, start: {Agent, :start_link, [:erlang, :node, []]}}
+      iex> Nursery.Utils.filter_by_env([[spec: spec, envs: :all]], :test)
+      [%{id: :worker, start: {Agent, :start_link, [:erlang, :node, []]}}]
+  """
+  @spec filter_by_env([child_declaration()], atom()) :: [child_spec()]
   def filter_by_env(specs, env) do
     materialize_specs(specs, env, nil, [])
   end
 
   @doc """
-  Builds child specs for the given environment.
+  Builds child specs for the given environment using the declarations, selector
+  rules, and result order described in `filter_by_env/2`.
 
-  Shared config is resolved once and then provided to child `config` and `spec`
-  callbacks when they are declared as unary functions.
-  A resolved value of `nil` gives inheriting children `[]`.
-
-  Child `envs` selectors follow the same rules as `filter_by_env/2`. Malformed
-  selectors raise `ArgumentError` even if an earlier list member matches.
+  Shared config can be a value or a zero-arity callback, which runs once per call.
+  Unary `:config` and `:spec` callbacks for selected declarations receive the
+  resolved value. A selected module declaration with omitted `:config` inherits
+  that value, defaulting to `[]` when it is `nil`.
   """
-  @spec build_children(list(keyword()), atom(), any()) :: [Supervisor.child_spec() | {module(), any()}]
+  @spec build_children([child_declaration()], atom(), shared_config()) :: [child_spec()]
   def build_children(specs, env, shared_config) do
     shared = resolve_shared_config(shared_config)
     materialize_specs(specs, env, shared, default_child_config(shared))
   end
 
   @doc false
-  @spec build_children_from_option(list(keyword()), atom(), {:ok, any()} | :error) ::
-          [Supervisor.child_spec() | {module(), any()}]
+  @spec build_children_from_option([child_declaration()], atom(), {:ok, shared_config()} | :error) ::
+          [child_spec()]
   def build_children_from_option(specs, env, :error) do
     build_children(specs, env, nil)
   end

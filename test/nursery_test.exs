@@ -3,6 +3,7 @@ defmodule NurseryTest do
   use ExUnitProperties
 
   doctest Nursery
+  doctest Nursery.Utils
 
   alias Nursery.Utils
   alias Test.Support.Generators, as: Gen
